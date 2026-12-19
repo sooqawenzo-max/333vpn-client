@@ -120,6 +120,18 @@ internal sealed partial class Panel333 {
             PumpUntil(()=>!fresh.Busy&&!fresh.loadingApps);
             Require(fresh.page==Page.Apps&&!fresh.book.Mode.Ready&&!fresh.Active&&fresh.testing==null&&
                 new Store(root).Load().Nodes.Count==1&&fresh.notice=="","actual offline production import opens unobstructed application picker");
+            fresh.nextScan=Double.PositiveInfinity;
+            fresh.Show();
+            PumpUntil(()=>fresh.hasSnapshot&&!fresh.loadingApps);
+            Require(!fresh.activity.Unavailable&&fresh.choices.All(n=>fresh.activity.Online.ContainsKey(n)),
+                "production form populates from Windows without connection, saved choices or background testing");
+            Catalog previous=fresh.activity;fresh.nextApps=0;
+            PumpUntil(()=>!Object.ReferenceEquals(previous,fresh.activity)&&!fresh.loadingApps);
+            Require(fresh.testing==null&&!fresh.Active&&fresh.nextApps>fresh.Now,
+                "UI timer refreshes network discovery without starting VPN or probing a server");
+            fresh.Hide();fresh.RefreshApps();
+            Require(!fresh.WatchApps&&!fresh.hasSnapshot&&fresh.catalog.Count==0&&!fresh.loadingApps,
+                "hidden window suspends scanning and drops the live catalog");
             fresh.AddPrograms(new[]{@"C:\Apps\ChosenEditor.exe"});
             fresh.ToggleMotion();
             for(int i=0;i<80;i++)fresh.ToggleApp("NewTool");
@@ -151,21 +163,23 @@ internal sealed partial class Panel333 {
         Require(Names.Code("\ud83c\udde8\ud83c\udded Zürich",0)=="CH"&&Names.Code("[SG] Singapore",5)=="SG"&&
             Names.Code("USA",9)=="US"&&PixelFont.Covers("№ 23 · Zürich / São Paulo + Köln & Київ"),
             "country markers and common accents do not depend on a particular provider");
-        var snapshot=new Catalog(new[]{"ToolZ","ToolA","toola"},new[]{"background-helper","toolZ","Other"});
-        Require(snapshot.Names.SequenceEqual(new[]{"ToolA","ToolZ","background-helper","Other"})&&snapshot.Background.Count==2,
-            "classification is alphabetical, deduplicated, foreground wins");
+        var snapshot=new Catalog();
+        snapshot.Add("ToolZ",1,false);snapshot.Add("ToolA",2,false);snapshot.Add("toola",3,true);
+        snapshot.Add("idle-helper",0,false);snapshot.Add("online-helper",1,false);
+        Require(snapshot.Online.Count==3&&snapshot.Online["ToolA"].Tcp==5&&snapshot.Online["TOOLA"].Udp,
+            "network activity uses one row for the same EXE across PIDs and protocols");
         using(var ui=new Panel333(true,560)){
-            ui.InitSample();ui.catalog=snapshot.Names;ui.background=snapshot.Background;
+            ui.InitSample();ui.ApplySnapshot(snapshot,true);
             ui.Go(Page.Apps);ui.simTime+=.4;ui.Render();
-            Require(ui.choices.SequenceEqual(new[]{"Discord","Telegram","ToolA","ToolZ"}),"previously chosen programs plus open windows by default");
+            Require(ui.choices.SequenceEqual(new[]{"online-helper","ToolA","ToolZ"}),"network view excludes idle windows and offline rules");
             ui.ClickTest("filter");ui.Snap(Path.Combine(output,"Filter"));
             ui.ClickTest("view-2");ui.Render();
-            Require(ui.choices.Count==6&&!ui.book.Mode.All,"view all processes without changing VPN mode");
+            Require(ui.choices.Contains("Discord")&&!ui.choices.Contains("ToolZ")&&!ui.book.Mode.All,"recent view contains only previously observed network applications");
             ui.ClickTest("filter");ui.Render();ui.OnShortcut(ui,new KeyEventArgs(Keys.Up));ui.OnShortcut(ui,new KeyEventArgs(Keys.Enter));
             Require(ui.onlySelected&&ui.choices.Count==2,"choose filter by keyboard");
             ui.Render();ui.ClickTest("filter");ui.Render();ui.ClickTest("view-0");
             ui.Search("helper");ui.Render();
-            Require(ui.choices.Single()=="background-helper","search includes hidden helpers");
+            Require(ui.choices.Single()=="online-helper","search includes only network helpers");
             ui.SearchDone();ui.catalog=Enumerable.Range(0,150).Select(i=>"Application"+i).ToList();
             ui.OrderApps();ui.Render();
             ui.OnShortcut(ui,new KeyEventArgs(Keys.End));ui.Render();
@@ -174,7 +188,7 @@ internal sealed partial class Panel333 {
             ui.ClickTest("groups");ui.Render();ui.ClickTest("up");ui.Render();
             Require(ui.offsetY>0&&ui.modal==Dialog.None,"return from dialog preserves list position");
             ui.OnShortcut(ui,new KeyEventArgs(Keys.Home));ui.Render();
-            Require(ui.focus=="app-Discord"&&ui.offsetY==0,"Home key gets back to the top");
+            Require(ui.focus=="app-Application0"&&ui.offsetY==0,"Home key gets back to the top");
             ui.Go(Page.Locations);ui.simTime+=.4;ui.Render();
             ui.OnShortcut(ui,new KeyEventArgs(Keys.End));ui.OnShortcut(ui,new KeyEventArgs(Keys.Enter));
             Require(ui.page==Page.Home&&ui.book.Selected==7,"keyboard chooses a location before next paint");

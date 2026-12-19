@@ -38,7 +38,7 @@ internal static class Finder {
         return 6;
     }
     internal static List<string> Apps(Policy mode,IEnumerable<string> catalog,string input,bool onlySelected){
-        var all=mode.Apps.Concat(onlySelected?Enumerable.Empty<string>():catalog).Distinct(StringComparer.OrdinalIgnoreCase);
+        var all=(onlySelected?mode.Apps:catalog).Distinct(StringComparer.OrdinalIgnoreCase);
         string q=input.Trim();
         if(q=="")return all.ToList();
         string alt=Layout(q);

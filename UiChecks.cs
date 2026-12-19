@@ -34,7 +34,11 @@ internal sealed partial class Panel333 {
         foreach(string s in new[]{"Netherlands","Germany","Estonia","Poland","Serbia","USA","Finland","Kazakhstan"})
             book.Nodes.Add(new Node{Name=s});
         book.Mode.Apps.AddRange(new[]{"Discord","Telegram"});
-        catalog=new List<string>{"Discord","Telegram","chrome","msedge","Steam","Spotify","firefox","csgo","vlc","Code"};
+        var online=new Catalog();
+        online.Add("Discord",3,false);online.Add("Telegram",5,false);online.Add("chrome",12,false);
+        online.Add("Steam",2,false);online.Add("Spotify",4,false);online.Add("firefox",6,false);
+        online.Add("Zoom",1,false);
+        ApplySnapshot(online,true);
         var web=new[]{108,-1,94,99,143,-1,82,153};
         var chat=new[]{167,-1,108,105,181,-1,119,204};
         for(int i=0;i<web.Length;i++)health.Record(i,new Probe{First=web[i],Discord=chat[i]});
@@ -98,7 +102,7 @@ internal sealed partial class Panel333 {
             {0,477,277},{32,477,277},{57,195,374},{68,195,374},
             {97,491,384},{110,491,384},{140,307,133},{162,307,133},{193,333,80},
             {217,333,80},{243,486,332},{259,486,332},{285,380,188},{305,380,188},
-            {308,257,286},{318,257,286},{335,143,504},{356,143,504},{388,167,234},{404,167,234},
+            {307,257,286},{318,257,286},{335,143,504},{356,143,504},{388,167,234},{404,167,234},
             {442,395,506},{453,395,506},{490,419,27},{514,419,27},
             {551,222,312},{590,478,316},{613,335,194},{643,335,194},
             {678,96,510},{694,96,510},{735,368,28},{749,368,28},

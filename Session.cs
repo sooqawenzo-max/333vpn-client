@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
@@ -84,10 +85,44 @@ internal sealed class Session:IConnection {
         Observe(pipe);
     }catch{Dispose();throw;}
  }
- static async void Observe(NamedPipeServerStream channel){
+ const byte RequestUdp=240,EndUdp=241,UdpSample=242;
+ readonly Dictionary<int,long> udp=new Dictionary<int,long>();
+ volatile bool watchingUdp;
+ async void UdpControl(byte command){
+    var channel=pipe;
+    if(channel==null)return;
+    try{await channel.WriteAsync(new[]{command},0,1).ConfigureAwait(false);}
+    catch(IOException){}catch(InvalidOperationException){}catch(OperationCanceledException){}
+ }
+ internal IDictionary<int,long> ActiveUdp(){
+    watchingUdp=true;UdpControl(RequestUdp);
+    lock(udp){
+        long min=DateTime.UtcNow.AddSeconds(-5).ToFileTimeUtc();
+        foreach(int key in udp.Where(p=>p.Value<min).Select(p=>p.Key).ToArray())udp.Remove(key);
+        return new Dictionary<int,long>(udp);
+    }
+ }
+ internal void EndWatch(){
+    if(!watchingUdp)return;
+    watchingUdp=false;UdpControl(EndUdp);
+    lock(udp)udp.Clear();
+ }
+ async void Observe(NamedPipeServerStream channel){
     var buf=new byte[1];
+    var body=new byte[12];
     try{
         while(await channel.ReadAsync(buf,0,1).ConfigureAwait(false)==1){
+            if(buf[0]==UdpSample){
+                int pos=0;
+                while(pos<body.Length){
+                    int n=await channel.ReadAsync(body,pos,body.Length-pos).ConfigureAwait(false);
+                    if(n==0)return;
+                    pos+=n;
+                }
+                int pid=BitConverter.ToInt32(body,0);long time=BitConverter.ToInt64(body,4);
+                lock(udp)if(watchingUdp&&pid>4&&time<=DateTime.UtcNow.ToFileTimeUtc()&&udp.Count<1024)udp[pid]=time;
+                continue;
+            }
             Fault f=(Fault)buf[0];
             if(f!=Fault.None&&Enum.IsDefined(typeof(Fault),f))Journal.Write("Xray · "+Journal.Describe(f));
         }
@@ -96,6 +131,46 @@ internal sealed class Session:IConnection {
  public void Dispose(){
     if(pipe!=null){try{pipe.Dispose();}catch{}pipe=null;}
     if(worker!=null){try{worker.WaitForExit(8500);}catch{}worker.Dispose();worker=null;}
+ }
+ static void WatchCore(NamedPipeClientStream pipe,Core child,bool tun){
+    int desktop;
+    using(var self=Process.GetCurrentProcess())desktop=self.SessionId;
+    var command=new byte[1];var next=pipe.ReadAsync(command,0,1);
+    var timer=Stopwatch.StartNew();
+    long lease=0,deliver=0,retry=0;
+    UdpActivity watch=null;
+    Fault sent=Fault.None;
+    try{
+        while(child.Running){
+            long now=timer.ElapsedMilliseconds;
+            if(next.IsCompleted){
+                if(next.Status!=TaskStatus.RanToCompletion||next.Result==0)break;
+                if(tun&&command[0]==RequestUdp){
+                    lease=now+5000;
+                    if(watch==null&&now>=retry){
+                        watch=new UdpActivity();
+                        if(!watch.Start()){watch.Dispose();watch=null;retry=now+60000;}
+                    }
+                }else lease=0;
+                next=pipe.ReadAsync(command,0,1);
+            }
+            if(watch!=null&&now>=lease){watch.Dispose();watch=null;}
+            if(watch!=null&&now>=deliver){
+                deliver=now+500;
+                var batch=watch.Take();
+                if(batch!=null)using(var w=new BinaryWriter(pipe,System.Text.Encoding.UTF8,true)){
+                    foreach(var pair in batch){
+                        int session;
+                        if(!Catalog.ProcessIdToSessionId(pair.Key,out session)||session!=desktop)continue;
+                        w.Write(UdpSample);w.Write(pair.Key);w.Write(pair.Value);
+                    }
+                }
+            }
+            var error=child.LastFault;
+            if(error!=Fault.None&&error!=sent){pipe.WriteByte((byte)error);sent=error;}
+            Thread.Sleep(100);
+        }
+    }finally{if(watch!=null)watch.Dispose();}
  }
  public static int Serve(string key,bool tun){
     Guid id;if(!Guid.TryParseExact(key,"N",out id))return 1;
@@ -129,13 +204,7 @@ internal sealed class Session:IConnection {
             }
             using(var child=new Core(Config.Make(n,port,tun,mtu,resolved,req.Mode,req.Password,gateway),port,tun)){
                 pipe.WriteByte(1);pipe.Flush();
-                var close=pipe.ReadAsync(new byte[1],0,1);
-                Fault sent=Fault.None;
-                while(child.Running&&!close.IsCompleted){
-                    var error=child.LastFault;
-                    if(error!=Fault.None&&error!=sent){pipe.WriteByte((byte)error);sent=error;}
-                    Thread.Sleep(100);
-                }
+                WatchCore(pipe,child,tun);
             }
             return 0;
         }catch(Problem){try{pipe.WriteByte((byte)(tun?6:0));}catch{}return 2;}

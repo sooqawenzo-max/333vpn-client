@@ -22,10 +22,17 @@ internal sealed partial class Panel333 {
             case "quick":return Dirty?"Открыть изменения":Busy?"Отменить":Active?(noReply?"Нет ответа":"Отключить VPN"):
                 Selected==null?"Добавить подписку":!book.Mode.Ready?"Выбрать программы":"Подключить VPN";
             case "miniNode":return Selected==null?"Добавить подписку":"Выбрать локацию";
-            case "filter":return filterOpen?"":"Фильтр программ";
+            case "filter":return filterOpen?"":"Сеть, мои правила и недавние";
+            case "view-0":return Active?"Внешние подключения  ·  TCP и UDP":"TCP  ·  игры без TCP добавь через EXE";
+            case "view-1":return "Выбранные EXE, включая закрытые";
+            case "view-2":return "Были в сети за последние 2 мин";
+            case "view-3":return "Обновить сейчас  ·  Ctrl+R";
+            case "myRules":return "Включая закрытые приложения";
             case "tab2":return page==Page.Apps?"Обновить список  ·  Ctrl+R":"";
-            case "search":return page==Page.Apps&&!onlySelected?"Поиск и в фоновых процессах":"";
+            case "search":return page==Page.Apps&&view==AppView.Network?"Поиск среди приложений в сети":"";
             case "every":return "VPN для всех программ";
+            case "some":return book.Mode.All?"VPN для выбранных EXE":onlySelected?"Вернуться к приложениям в сети":
+                book.Mode.Ready?"Открыть мои правила":"Программы в сети";
             case "fileexe":return "Выбрать или перетащить EXE";
             case "disconnect":return "Отключить VPN";
             case "undo":return "Отменить изменения  ·  Ctrl+Z";
@@ -53,7 +60,11 @@ internal sealed partial class Panel333 {
         }
         if(key.StartsWith("app-",StringComparison.Ordinal)){
             string name=key.Substring(4);
-            return name+".exe"+(catalog.Contains(name,StringComparer.OrdinalIgnoreCase)?"  ·  Запущено":"");
+            Activity info;
+            if(activity.Online.TryGetValue(name,out info)&&info.Tcp>0)
+                return name+".exe  ·  "+info.Tcp+" TCP"+(info.Udp?" + UDP":"");
+            var detail=AppDetail(name);
+            return name+".exe  ·  "+(detail=="—"?"Нет данных о связи":view==AppView.Recent?detail+" назад":detail);
         }
         return "";
     }

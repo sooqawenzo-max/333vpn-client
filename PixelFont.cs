@@ -82,7 +82,7 @@ internal static class PixelFont {
         Add("Ł","1012161c18101f");Add("ł","01010301030101");Add("Ø","0e11131519110e");Add("ø","00000f1315191e");
         Add("Ä","0a000e111f1111");Add("Ö","0a000e1111110e");Add("Ü","0a00111111110e");
         Add("ä","0a000e010f110f");Add("ö","0a000e1111110e");Add("ü","0a00111111110f");
-        Add("°","02050200000000");Add("‑‐","0000000f000000");Add("\u00a0","00");
+        Add("°","02050200000000");Add("‑‐","0000000f000000");Add("\u00a0","00");Add("×","00110a040a1100");
         for(int c=0xC0;c<=0x17F;c++){
             if(glyphs.ContainsKey((char)c))continue;
             string baseForm=((char)c).ToString().Normalize(System.Text.NormalizationForm.FormD);

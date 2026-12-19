@@ -257,35 +257,17 @@ internal sealed partial class Panel333:Form {
         book.Selected=connectedIndex;book.Mode=liveMode.Copy();
         Save();Notify("Вернул текущие настройки VPN.");
     }
-    void OrderApps(){
-        IEnumerable<string> source=catalog;
-        if(view==AppView.Windows&&String.IsNullOrWhiteSpace(query))
-            source=catalog.Where(a=>!background.Contains(a));
-        choices=Finder.Apps(book.Mode,source,query,onlySelected);
-        ClampScroll();
-    }
-    async void LoadApps(){
-        OrderApps();
-        if(loadingApps||sample||closing)return;
-        loadingApps=true;
-        try{
-            var snapshot=await Task.Run(()=>Catalog.Running());
-            catalog=snapshot.Names;background=snapshot.Background;
-            if(!IsDisposed&&page==Page.Apps)OrderApps();
-        }catch{if(!IsDisposed)Notify("Добавь программу через EXE.");}
-        finally{loadingApps=false;if(!IsDisposed)Invalidate();}
-    }
     void ToggleApp(string name){
         if(Busy||book.Mode.All)return;
         if(!book.Mode.Toggle(name)){Notify("Можно выбрать до "+Policy.Limit+" программ.");return;}
-        if(onlySelected||!book.Mode.Selected(name)&&(!catalog.Contains(name,StringComparer.OrdinalIgnoreCase)||
-            view==AppView.Windows&&query.Trim()==""&&background.Contains(name)))OrderApps();
+        if(onlySelected)OrderApps();
         Save();Pulse("app-"+name);Invalidate();
     }
     void SetMode(bool all){
         if(Busy)return;
         if(book.Mode.All!=all){modeStart=Now;WakeAnimation();}
-        book.Mode.All=all;query="";editing=false;view=AppView.Windows;filterOpen=false;ResetScroll();Save();OrderApps();
+        book.Mode.All=all;query="";editing=false;view=AppView.Network;filterOpen=false;ResetScroll();Save();OrderApps();
+        if(!all)nextApps=0;
     }
     void AddExe(){
         if(Busy||sample)return;

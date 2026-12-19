@@ -1,9 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Diagnostics;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
 using D=System.Collections.Generic.Dictionary<string,object>;
 
 namespace Three {
@@ -64,34 +62,5 @@ internal sealed class StartRequest {
     public string Password {get;set;}
     public Node Server {get;set;}
     public Policy Mode {get;set;}
-}
-internal sealed class Catalog {
-    internal readonly List<string> Names;
-    internal readonly HashSet<string> Background;
-    internal Catalog(IEnumerable<string> visible,IEnumerable<string> hidden){
-        var names=new HashSet<string>(visible,StringComparer.OrdinalIgnoreCase);
-        Background=new HashSet<string>(hidden,StringComparer.OrdinalIgnoreCase);
-        Background.ExceptWith(names);
-        Names=names.OrderBy(x=>x,StringComparer.CurrentCultureIgnoreCase)
-            .Concat(Background.OrderBy(x=>x,StringComparer.CurrentCultureIgnoreCase)).ToList();
-    }
-    internal static Catalog Running(){
-        var visible=new List<string>();
-        var hidden=new List<string>();
-        int session;
-        using(var me=Process.GetCurrentProcess())session=me.SessionId;
-        foreach(var p in Process.GetProcesses())using(p){
-            try{
-                if(p.SessionId!=session||p.HasExited)continue;
-                string name=p.ProcessName;
-                if(!Policy.Valid(name))continue;
-                try{var module=p.MainModule;if(module!=null)name=Policy.Name(module.FileName)??name;}catch(System.ComponentModel.Win32Exception){}
-                if(!Policy.Valid(name))continue;
-                if(p.MainWindowHandle!=IntPtr.Zero)visible.Add(name);
-                else hidden.Add(name);
-            }catch(InvalidOperationException){}catch(System.ComponentModel.Win32Exception){}catch(NotSupportedException){}
-        }
-        return new Catalog(visible,hidden);
-    }
 }
 }

@@ -118,8 +118,11 @@ internal sealed partial class Panel333 {
         if(names.Count==0){Notify("Выбери файл программы с расширением .exe");return;}
         if(page!=Page.Apps||compact)Go(Page.Apps);
         SetMode(false);
+        view=AppView.Selected;OrderApps();
+        int index=choices.FindIndex(n=>String.Equals(n,names[0],StringComparison.OrdinalIgnoreCase));
+        if(index>=5){targetY=offsetY=(index-4)*48;ClampScroll();}
         if(limit)Notify("До "+Policy.Limit+" программ. Часть не добавлена.");
-        else Notify("Выбрано программ  ·  "+book.Mode.Apps.Count);
+        else Pulse("app-"+names[0]);
     }
     void FileDropHandlers(){
         AllowDrop=true;

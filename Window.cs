@@ -68,7 +68,7 @@ internal sealed partial class Panel333 {
         if(page==next){if(page==Page.Apps)LoadApps();return;}
         using(var c=Graphics.FromImage(oldFrame))c.DrawImageUnscaled(frame,0,0);
         direction=next>page?1:-1;fromX=indicatorX;fromW=indicatorW;slide=Now;
-        page=next;editing=false;view=AppView.Windows;query="";focus=hover=pressed="";ResetScroll();notice="";
+        page=next;editing=false;view=AppView.Network;query="";focus=hover=pressed="";ResetScroll();notice="";
         if(next==Page.Locations){
             revealing=false;
             int k=Locations().IndexOf(book.Selected);
@@ -124,6 +124,7 @@ internal sealed partial class Panel333 {
         Persist(false);
         Schedule();
         if(IsDisposed)return;
+        RefreshApps();
         double now=Now,dt=Math.Min(.09,Math.Max(0,now-lastTime));
         bool changedSecond=(int)lastTime!=(int)now;
         lastTime=now;

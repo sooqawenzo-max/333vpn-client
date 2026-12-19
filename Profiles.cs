@@ -173,7 +173,7 @@ public static class Profile {
         using(var handler=new HttpClientHandler{AllowAutoRedirect=false,AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate,UseCookies=false})
         using(var client=new HttpClient(handler))
         using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct)){
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("333/2.2");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("333/2.3");
             timeout.CancelAfter(25000);
             for(int step=0;step<4;step++){
                 var ips=await Dns.GetHostAddressesAsync(url.IdnHost).ConfigureAwait(false);

@@ -95,7 +95,7 @@ internal sealed partial class Panel333 {
         if(firstUse){
             TextAt("НАЧАЛО",26,74,2,W,1);
             Art.Dots(g,127,81,345);
-            TextAt("2.2",498,74,2,W);return;
+            TextAt("2.3",498,74,2,W);return;
         }
         string[] icons={"power","pin","apps","profile"};
         indicatorX=fromX+(TabX[drawingPage]-fromX)*SlideTime;
@@ -257,7 +257,7 @@ internal sealed partial class Panel333 {
         Btn("subscribe","ДОБАВИТЬ",26,476,508,58,()=>Go(Page.Profile),true,"add",3);
     }
     void AppsPage(){
-        Btn("some","ВЫБРАННЫЕ   "+book.Mode.Apps.Count,26,116,302,41,()=>SetMode(false),!book.Mode.All);
+        Btn("some","ВЫБРАННЫЕ   "+book.Mode.Apps.Count,26,116,302,41,SelectScope,!book.Mode.All);
         Btn("every","ВСЕ",336,116,198,41,()=>SetMode(true),book.Mode.All);
         var state=g.Save();
         int entry=(int)((1-ModeTime)*22);
@@ -273,8 +273,8 @@ internal sealed partial class Panel333 {
             Art.Icon(g,"shield",280,339,4,W);
             Mid("VPN для всех приложений",280,387,2,W);
         }else{
-            SearchBox(26,169,251,"Найти программу");
-            Btn("filter",ViewLabel,286,169,130,40,OpenFilter,view!=AppView.Windows||filterOpen,"down");
+            SearchBox(26,169,251,onlySelected?"Мои правила":"Найти программу");
+            Btn("filter",ViewLabel,286,169,130,40,OpenFilter,view!=AppView.Network||filterOpen,"down");
             Btn("fileexe","EXE",425,169,109,40,AddExe,false,"add");
             var clip=g.Save();g.SetClip(new Rectangle(26,220,500,240),CombineMode.Intersect);
             for(int j=Y/48;j<Math.Min(choices.Count,Y/48+6);j++){
@@ -286,12 +286,15 @@ internal sealed partial class Panel333 {
                 if(hot)g.FillRectangle(W,26,y,494,47);
                 else Art.Dots(g,26,y+46,488);
                 Art.Icon(g,Art.AppIcon(app),51,y+23,2,ink);
-                TextAt(Fit(app,355),84,y+16,2,ink,selected?1:0);
+                string detail=AppDetail(app);
+                int right=453-PixelFont.Width(detail,2);
+                TextAt(Fit(app,right-108),84,y+16,2,ink,selected?1:0);
+                TextAt(detail,right,y+16,2,ink);
                 int lift=pulseId==id?(int)((1-PulseTime)*4):0;
                 Outline(479-lift,y+10-lift,27+lift*2,27+lift*2,2,ink);
                 if(selected){g.FillRectangle(ink,479,y+10,27,27);Art.Icon(g,"tick",492,y+23,2,hot?W:K);}
             }
-            if(choices.Count==0)Mid(loadingApps?"Поиск…":query!=""?"Ничего не найдено":onlySelected?"Нет отмеченных программ":"Перетащи EXE сюда",280,331,2,W);
+            if(choices.Count==0)EmptyApps();
             g.Restore(clip);DrawScroll();
         }
         g.Restore(state);

@@ -32,7 +32,7 @@ foreach($f in $files.Keys){
   $opt+="/resource:app\$f.gz,$f.gz"
 }
 $opt+=@('/resource:xray\LICENSE,Xray.txt','/resource:xray\LICENSE-Wintun,Wintun.txt','/resource:yaml-src\LICENSE.txt,YamlDotNet.txt')
-$src=@('Profiles.cs','Preferences.cs','Core.cs','Routing.cs','Session.cs','Program.cs','Diagnostics.cs','TunnelNetworks.cs')
+$src=@('Profiles.cs','Preferences.cs','Core.cs','Routing.cs','Session.cs','Program.cs','Diagnostics.cs','TunnelNetworks.cs','NetworkApps.cs','UdpActivity.cs')
 & $csc /nologo /target:exe /codepage:65001 /out:app\IconBuilder.exe /r:System.Drawing.dll Icon.cs
 if($LASTEXITCODE){throw 'Icon compilation failed'}
 & .\app\IconBuilder.exe
@@ -50,7 +50,7 @@ if($Test){
  Write-Output 'OK Xray has no visible console and exits cleanly on a private Ctrl+C'
 }
 if($Test -or $UiTest){
- & $csc @ref @opt /target:exe /main:Three.Tests /out:app\Checks.exe @src Tests.cs RouteTests.cs UiChecks.cs FeatureTests.cs PortabilityTests.cs
+ & $csc @ref @opt /target:exe /main:Three.Tests /out:app\Checks.exe @src Tests.cs RouteTests.cs UiChecks.cs FeatureTests.cs PortabilityTests.cs NetworkAppTests.cs
  if($LASTEXITCODE){throw 'Test compilation failed'}
  if($Test){& .\app\Checks.exe}else{& .\app\Checks.exe --ui}
  if($LASTEXITCODE){throw 'Test run failed'}

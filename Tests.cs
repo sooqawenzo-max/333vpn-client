@@ -109,6 +109,9 @@ partial class Tests {
    CheckRoutes(b.Nodes[0]);
    using(var session=new Session(b.Nodes[0],false,1400)){
      Check(session.Running&&Listening(session.Port),"UI to broker, loopback HTTP port live");
+     var events=session.ActiveUdp();session.EndWatch();
+     System.Threading.Thread.Sleep(350);
+     Check(events.Count==0&&session.Running&&Listening(session.Port),"UDP watch commands are inert on a proxy, never disconnect it");
    }
    int server=Core.FreePort(),proxy=Core.FreePort();
    var localServer=Profile.Json().Serialize(new {inbounds=new[]{new {listen="127.0.0.1",port=server,protocol="vless",settings=new {clients=new[]{new {id=id}},decryption="none"}}},outbounds=new[]{new {protocol="blackhole",settings=new {response=new {type="http"}}}}});
@@ -153,6 +156,7 @@ partial class Tests {
    Check(Panel333.HealthChecks(),"retry, hide, restore, retain list when offline, cancel");
    Panel333.CheckFeatures(Directory.GetCurrentDirectory());
    Panel333.CheckPortability(Directory.GetCurrentDirectory());
+   Panel333.CheckNetworkApps(Directory.GetCurrentDirectory());
    Panel333.RenderSamples(Directory.GetCurrentDirectory());
    Check(true,"333 tabs, search, app and location selection, input, scrolling");
  }
