@@ -82,6 +82,7 @@ internal sealed class Health {
     internal async Task Scan(int count,Func<int,CancellationToken,Task<Probe>> probe,
         Action<int> progress,CancellationToken cancel,int delay=700){
         int n=0,done=0;
+        var failures=new HashSet<int>();
         var gate=new object();
         Func<Task> runner=async()=>{
             while(true){
@@ -98,7 +99,10 @@ internal sealed class Health {
                         result=await probe(index,cancel);
                     }
                     cancel.ThrowIfCancellationRequested();
-                    lock(gate)Record(index,result);
+                    lock(gate){
+                        Record(index,result);
+                        if(!result.Ok)failures.Add(index);
+                    }
                 }finally{lock(gate)Pending.Remove(index);}
                 lock(gate)progress(++done);
             }
@@ -107,7 +111,9 @@ internal sealed class Health {
         // can hide a server, and a total outage keeps all locations visible.
         await Task.WhenAll(runner(),runner(),runner());
         cancel.ThrowIfCancellationRequested();
-        Finish(count);
+        // Use only results from this run, even if other measurements exist.
+        Hidden.Clear();
+        if(failures.Count<count)Hidden.UnionWith(failures);
     }
 }
 internal static class Names {

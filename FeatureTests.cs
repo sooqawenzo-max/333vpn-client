@@ -166,6 +166,14 @@ internal sealed partial class Panel333 {
             Require(!ui.TopMost&&ui.Active,"normal window drops topmost flag and keeps connection");
             ui.ClickTest("measure");ui.simTime+=.3;ui.Render();
             Require(ui.modal==Dialog.Signal&&ui.chartIndex==6,"HTTPS numbers link to the active node");
+            ui.Snap(Path.Combine(path,"DnsCheck"));
+            Require(ui.hits.Any(x=>x.Key=="videoDns")&&ui.hits.Any(x=>x.Key=="probe"),"DNS test is separate from latency and scoped to the live tunnel");
+            ui.testingDns=true;ui.checking=new CancellationTokenSource();
+            ui.Render();
+            Require(!ui.hits.Any(x=>x.Key=="videoDns"),"no duplicate DNS check while the first is in flight");
+            ui.Dismiss();
+            Require(ui.checking.IsCancellationRequested,"closing the graph cancels the manual DNS test");
+            ui.checking.Dispose();ui.checking=null;ui.testingDns=false;ui.ShowSignal();ui.simTime+=.4;ui.Render();
             ui.ClickTest("back");ui.noReply=true;ui.health.Record(6,new Probe());ui.Snap(Path.Combine(path,"NoReply"));
             Require(ui.StatusTip().Contains("Нет ответа")&&ui.hits.Any(x=>x.Key=="disconnect"),"explicit disconnect remains available when node stops responding");
             ui.session.Dispose();ui.session=null;

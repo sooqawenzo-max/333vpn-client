@@ -1,10 +1,10 @@
 <div align="center">
   <h1>333 &nbsp; / &nbsp; VPN</h1>
-  <p><b>Windows x64 &nbsp; · &nbsp; VLESS &nbsp; · &nbsp; 2.3.0</b></p>
+  <p><b>Windows x64 &nbsp; · &nbsp; VLESS &nbsp; · &nbsp; 2.3.1</b></p>
   <p>Выбери приложения, которым нужен VPN.<br>Остальные продолжат работать напрямую.</p>
   <p>
     <a href="https://github.com/sooqawenzo-max/333vpn-client/releases/latest/download/333-Windows-x64.zip"><b>↓ Скачать для Windows</b></a> &nbsp; · &nbsp;
-    <a href="https://github.com/sooqawenzo-max/333vpn-client/releases/tag/v2.3.0">Релиз 2.3.0</a> &nbsp; · &nbsp;
+    <a href="https://github.com/sooqawenzo-max/333vpn-client/releases/tag/v2.3.1">Релиз 2.3.1</a> &nbsp; · &nbsp;
     <a href="docs/333-preview.mp4">Демо в MP4</a>
   </p>
   <a href="docs/333-preview.mp4"><img src="docs/demo.gif" width="400" alt="333 в работе. Выбор локации, сетевые подключения и правила, наборы, график и мини-режим"></a>

@@ -32,7 +32,9 @@ public sealed class Node {
             if(b.Length==4) return b[0]>0&&b[0]!=10&&b[0]<224&&!(b[0]==192&&b[1]==168)&&!(b[0]==169&&b[1]==254)&&!(b[0]==172&&b[1]>=16&&b[1]<=31)&&!(b[0]==100&&b[1]>=64&&b[1]<128);
             return (b[0]&254)!=252;
         }
-        return !s.TrimEnd('.').EndsWith(".local",StringComparison.OrdinalIgnoreCase)&&s.Contains(".")&&Uri.CheckHostName(s)==UriHostNameType.Dns;
+        string host=s.TrimEnd('.');
+        return !host.EndsWith(".local",StringComparison.OrdinalIgnoreCase)&&
+            !host.EndsWith(".localhost",StringComparison.OrdinalIgnoreCase)&&host.Contains(".")&&Uri.CheckHostName(s)==UriHostNameType.Dns;
     }
     public bool Check() {
         Guid uuid;
@@ -71,6 +73,19 @@ public sealed class Book {
     }
 }
 public static class Profile {
+    // Limit nesting before the representation model descends into child nodes.
+    sealed class LimitedYaml:YamlDotNet.Core.IParser {
+        readonly YamlDotNet.Core.Parser reader;
+        int depth,events;
+        internal LimitedYaml(TextReader input){reader=new YamlDotNet.Core.Parser(input);}
+        public YamlDotNet.Core.Events.ParsingEvent Current {get{return reader.Current;}}
+        public bool MoveNext(){
+            if(!reader.MoveNext())return false;
+            depth+=Current.NestingIncrease;
+            if(depth>48||++events>160000)throw new Problem("Слишком сложный YAML. Выбери список VLESS.");
+            return true;
+        }
+    }
     public const int Limit=2097152;
     public static JavaScriptSerializer Json(){return new JavaScriptSerializer{MaxJsonLength=8388608,RecursionLimit=30};}
     public static string Dir {get{return System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"333");}}
@@ -129,7 +144,7 @@ public static class Profile {
         return Encoding.UTF8.GetString(Convert.FromBase64String(s.PadRight((s.Length+3)/4*4,'=')));
     }
     public static Book Parse(string text){
-        if(text==null||text.Length>Limit)throw new Problem("Подписка пустая или больше 2 МБ.");
+        if(text==null||text.Length>Limit||Encoding.UTF8.GetByteCount(text)>Limit)throw new Problem("Подписка пустая или больше 2 МБ.");
         string t=text.Trim().TrimStart('\uFEFF').Trim();
         if(t.Length==0)throw new Problem("Пустая подписка.");
         if(!t.Contains("://")&&!t.Contains("proxies:")&&!t.StartsWith("{"))try{t=Decode(t).Trim().TrimStart('\uFEFF').Trim();}catch(FormatException){}
@@ -142,7 +157,7 @@ public static class Profile {
         if(Regex.IsMatch(t,@"(?im)^\s*proxies\s*:")||t.StartsWith("{")){
             try{
                 var stream=new YamlStream();
-                stream.Load(new StringReader(t));
+                using(var input=new StringReader(t))stream.Load(new LimitedYaml(input));
                 if(stream.Documents.Count!=1)throw new Problem("Нужен один YAML-профиль.");
                 var ns=Child(stream.Documents[0].RootNode,"proxies") as YamlSequenceNode;
                 if(ns==null)throw new Problem("В YAML нет списка proxies.");
@@ -173,10 +188,13 @@ public static class Profile {
         using(var handler=new HttpClientHandler{AllowAutoRedirect=false,AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate,UseCookies=false})
         using(var client=new HttpClient(handler))
         using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct)){
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("333/2.3");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("333/2.3.1");
             timeout.CancelAfter(25000);
             for(int step=0;step<4;step++){
-                var ips=await Dns.GetHostAddressesAsync(url.IdnHost).ConfigureAwait(false);
+                IPAddress[] ips;
+                try{ips=await Lookup.Resolve(url.IdnHost,timeout.Token,10000).ConfigureAwait(false);}
+                catch(TimeoutException){throw new Problem("DNS долго не отвечает. Проверь сеть.");}
+                catch(System.Net.Sockets.SocketException){throw new Problem("DNS не определил адрес подписки.");}
                 if(ips.Length==0||ips.Any(ip=>!Node.ValidHost(ip.ToString())))throw new Problem("Ссылка указывает на локальную сеть. Загрузка отменена.");
                 using(var r=await client.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,timeout.Token).ConfigureAwait(false)){
                     if((int)r.StatusCode>=300&&(int)r.StatusCode<400&&r.Headers.Location!=null){
@@ -186,12 +204,16 @@ public static class Profile {
                     }
                     if(!r.IsSuccessStatusCode)throw new Problem("Сервер подписки ответил HTTP "+(int)r.StatusCode+". Проверь ссылку или выбери файл.");
                     using(var stream=await r.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                    using(timeout.Token.Register(()=>{try{stream.Dispose();}catch(IOException){}catch(ObjectDisposedException){}}))
                     using(var ms=new MemoryStream()){
                         byte[] block=new byte[8192];int read;
-                        while((read=await stream.ReadAsync(block,0,block.Length,timeout.Token).ConfigureAwait(false))>0){
-                            if(ms.Length+read>Limit)throw new Problem("Подписка больше 2 МБ.");
-                            ms.Write(block,0,read);
-                        }
+                        try{
+                            while((read=await stream.ReadAsync(block,0,block.Length,timeout.Token).ConfigureAwait(false))>0){
+                                if(ms.Length+read>Limit)throw new Problem("Подписка больше 2 МБ.");
+                                ms.Write(block,0,read);
+                            }
+                        }catch(Exception){timeout.Token.ThrowIfCancellationRequested();throw;}
+                        timeout.Token.ThrowIfCancellationRequested();
                         var b=Parse(Encoding.UTF8.GetString(ms.ToArray()));b.Url=input;return b;
                     }
                 }
@@ -200,8 +222,10 @@ public static class Profile {
         }
     }
     public static Book FromFile(string path){
-        if(new FileInfo(path).Length>Limit) throw new Problem("Файл больше 2 МБ.");
-        return Parse(File.ReadAllText(path));
+        using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){
+            if(file.Length>Limit)throw new Problem("Файл больше 2 МБ.");
+            using(var reader=new StreamReader(file,Encoding.UTF8,true))return Parse(reader.ReadToEnd());
+        }
     }
 }
 }

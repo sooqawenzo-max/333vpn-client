@@ -31,7 +31,7 @@ internal sealed partial class Panel333:Form {
     string pendingImport="",query="",notice="",operation="";
     double noticeUntil,noticeStart,nextScan=4,nextTick,nextCheck;
     bool revealing,closing,loadingApps,choosing,noReply,pickWhenReady;
-    int checkedCount,connectedIndex=-1;
+    int checkedCount,connectedIndex=-1,selectionVersion;
     DateTime connectedAt;
     Policy liveMode;
     CancellationTokenSource job,testing,checking;
@@ -63,6 +63,8 @@ internal sealed partial class Panel333:Form {
         if(!Busy&&Active&&!session.Running){
             StopCheck();noReply=false;
             IConnection old=session;session=null;
+            connectedIndex=-1;liveMode=null;
+            Journal.Write("Соединение с модулем потеряно");
             Task.Run(()=>old.Dispose());
             Notify("Связь прервана. Подключись заново.");
             nextScan=Now+4;
@@ -109,6 +111,7 @@ internal sealed partial class Panel333:Form {
             nextScan=Now+12;return;
         }
         var cts=testing=new CancellationTokenSource();var h=health;var b=book;
+        int choice=selectionVersion;
         pickWhenReady=pick;
         checkedCount=0;nextScan=Now+300;
         var token=cts.Token;
@@ -117,9 +120,12 @@ internal sealed partial class Panel333:Form {
             await Task.Run(()=>Core.CheckFiles(),token);
             await h.Scan(b.Nodes.Count,(i,t)=>Task.Run(()=>Probe.Single(b.Nodes[i],t,i+1,chat),t),
                 n=>{checkedCount=n;Invalidate();},token);
-            if(!closing&&ReferenceEquals(book,b)&&!Busy&&!Active){
+            if(!closing&&ReferenceEquals(book,b)&&ReferenceEquals(health,h)&&!Busy&&!Active&&!token.IsCancellationRequested){
                 if(pickWhenReady&&page==Page.Locations&&modal==Dialog.None&&h.AvailableCount>0){
                     SelectFastest(false);
+                }else if(choice!=selectionVersion){
+                    // A delayed scan must never replace a server just picked in the window or tray.
+                    KeepChoice(h,b.Selected);
                 }else if(h.Hidden.Contains(b.Selected)){
                     b.Selected=h.Best(b.Selected,b.Prefs.Discord);Save();
                     Notify("Выбрана доступная локация");
@@ -138,6 +144,9 @@ internal sealed partial class Panel333:Form {
             cts.Dispose();
             if(!IsDisposed){Invalidate();CheckClosing();}
         }
+    }
+    void KeepChoice(Health h,int index){
+        if(h.Hidden.Remove(index))Notify("Выбранный сервер не ответил. Выбор сохранён.");
     }
     void CancelScan(){if(testing!=null)testing.Cancel();}
     void StartWork(string name){
@@ -191,7 +200,7 @@ internal sealed partial class Panel333:Form {
             await Task.Run(()=>Core.CheckFiles(),ct);
             ct.ThrowIfCancellationRequested();
             Journal.Write("Подключение · №"+(index+1)+" · "+(mode.All?"все":"программ "+mode.Apps.Count));
-            candidate=await Task.Run(()=>new Session(n,true,book.Mtu,mode),ct);
+            candidate=await Task.Run(()=>new Session(n,true,book.Mtu,mode,ct),ct);
             ct.ThrowIfCancellationRequested();
             operation="Проверка связи";
             // The local probe inbound is always routed through VLESS, even in app-only mode.
@@ -219,6 +228,7 @@ internal sealed partial class Panel333:Form {
     }
     void ChooseLocation(int index){
         if(Busy||closing||index<0||index>=book.Nodes.Count)return;
+        selectionVersion++;pickWhenReady=false;
         book.Selected=index;Save();Go(Page.Home);
     }
     void SelectFastest(bool allowScan){
@@ -258,13 +268,13 @@ internal sealed partial class Panel333:Form {
         Save();Notify("Вернул текущие настройки VPN.");
     }
     void ToggleApp(string name){
-        if(Busy||book.Mode.All)return;
+        if(Busy||closing||book.Mode.All||modal!=Dialog.None)return;
         if(!book.Mode.Toggle(name)){Notify("Можно выбрать до "+Policy.Limit+" программ.");return;}
         if(onlySelected)OrderApps();
         Save();Pulse("app-"+name);Invalidate();
     }
     void SetMode(bool all){
-        if(Busy)return;
+        if(Busy||closing)return;
         if(book.Mode.All!=all){modeStart=Now;WakeAnimation();}
         book.Mode.All=all;query="";editing=false;view=AppView.Network;filterOpen=false;ResetScroll();Save();OrderApps();
         if(!all)nextApps=0;
@@ -281,7 +291,7 @@ internal sealed partial class Panel333:Form {
         finally{choosing=false;}
     }
     bool CanImport(){
-        if(Busy||sample)return false;
+        if(Busy||sample||closing)return false;
         if(storage.Newer){Notify("Для этого профиля нужна новая версия 333.");return false;}
         if(Active){Notify("Сначала отключи VPN.");return false;}
         return true;
@@ -340,6 +350,7 @@ internal sealed partial class Panel333:Form {
         OpenDialog(Dialog.Log);
     }
     void Dismiss(){
+        if(modal==Dialog.Signal&&testingDns)StopCheck();
         modal=Dialog.None;pendingFile=pendingImport=focus=hover=notice="";editing=false;
         targetY=offsetY=returnScroll;ClampScroll();WakeAnimation();
     }

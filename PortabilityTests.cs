@@ -79,6 +79,7 @@ internal sealed partial class Panel333 {
             ui.book=Profile.Parse(Example);ui.page=Page.Home;ui.Render();ui.ClickTest("node");ui.Snap(Path.Combine(output,"Neutral"));
             Require(!ui.hits.Any(x=>x.Key=="target"),"no service-specific switch on a new installation");
             ui.ClickTest("signal");ui.Snap(Path.Combine(output,"NoSignal"));
+            Require(!ui.hits.Any(x=>x.Key=="videoDns"),"no standalone DNS check on a disconnected profile");
             Require(ui.hits.Any(x=>x.Key=="probe")&&!ui.hits.Any(x=>x.Key=="chartChat"),"neutral HTTPS graph hides optional service");
             ui.Dismiss();ui.Go(Page.Profile);ui.Snap(Path.Combine(output,"LocalFile"));
             ui.pendingFile=@"C:\Example\profile.yaml";ui.OpenDialog(Dialog.Replace);ui.Snap(Path.Combine(output,"Replace"));
@@ -195,6 +196,14 @@ internal sealed partial class Panel333 {
             ui.Go(Page.Profile);ui.simTime+=.4;ui.Render();ui.ClickTest("settings");ui.Render();
             ui.ClickTest("help");ui.Render();ui.ClickTest("up");ui.Render();
             Require(ui.modal==Dialog.Settings&&!ui.hits.Any(h=>h.Key.StartsWith("tab")),"dialog hierarchy has a functional back button");
+            ui.Dismiss();ui.OpenDialog(Dialog.Groups);
+            int before=ui.book.Mode.Apps.Count;ui.ToggleApp("WrongApp");
+            Require(ui.book.Mode.Apps.Count==before,"stale click on a row cannot edit routing behind a dialog");
+            ui.Dismiss();ui.Go(Page.Locations);ui.pickWhenReady=true;
+            int version=ui.selectionVersion;
+            ui.ChooseLocation(1);ui.KeepChoice(ui.health,1);
+            Require(version!=ui.selectionVersion&&!ui.pickWhenReady&&ui.book.Selected==1&&!ui.health.Hidden.Contains(1),
+                "manual location selection takes priority over scan completion");
         }
     }
     internal static void CheckPortability(string output){

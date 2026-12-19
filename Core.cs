@@ -15,6 +15,7 @@ using System.Reflection;
 using D=System.Collections.Generic.Dictionary<string,object>;
 namespace Three {
 public static class Config {
+ internal static readonly string[] Resolvers={"1.1.1.1","1.0.0.1"};
  public static D Obj(params object[] fields){var d=new D();for(int i=0;i<fields.Length;i+=2)d.Add((string)fields[i],fields[i+1]);return d;}
  internal static D ProbeInbound(int port,string password){
     Guid id;
@@ -37,14 +38,20 @@ public static class Config {
     var inputs=new List<D>{ProbeInbound(port,password??Guid.NewGuid().ToString("N"))};
     if(tun){
         var st=Obj("name","333","desc","333","mtu",mtu,"gateway",gateway??TunnelNetworks.Select(new TunnelNetworks.Prefix[0]),
-            "dns",new[]{"1.1.1.1","1.0.0.1"},"autoSystemRoutingTable",new[]{"0.0.0.0/0","::/0"},"autoOutboundsInterface","auto","autoSystemWfpBlockLeak",new[]{"dns","misconfigtun"});
+            "dns",Resolvers,"autoSystemRoutingTable",new[]{"0.0.0.0/0","::/0"},"autoOutboundsInterface","auto","autoSystemWfpBlockLeak",new[]{"dns","misconfigtun"});
         inputs.Add(Obj("protocol","tun","tag","vpn","settings",st));
     }
     var root=Obj("log",Obj("loglevel","warning","access","none"),"inbounds",inputs,"outbounds",new[]{output});
     if(tun){
         var mode=policy??new Policy{All=true};
-        root["routing"]=mode.Routes();
-        if(!mode.All)root["outbounds"]=new[]{Obj("tag","direct","protocol","freedom","settings",Obj()),output};
+        root["routing"]=mode.Routes(true);
+        // Numeric DoH endpoints avoid a bootstrap lookup inside the tunnel.
+        // Other record types (including HTTPS/SVCB) must not be replaced by NODATA.
+        root["dns"]=Obj("tag","resolver","servers",Resolvers.Select(a=>"https://"+a+"/dns-query").ToArray());
+        var dns=Obj("tag","dns","protocol","dns","settings",Obj("rules",new[]{
+            Obj("action","hijack","qType","1,28"),Obj("action","direct")}),
+            "streamSettings",Obj("sockopt",Obj("dialerProxy","vless")));
+        root["outbounds"]=mode.All?new[]{output,dns}:new[]{Obj("tag","direct","protocol","freedom","settings",Obj()),output,dns};
     }
     return Profile.Json().Serialize(root);
  }
@@ -134,6 +141,54 @@ public class Core:IDisposable {
     }catch(InvalidOperationException){}finally{if(p!=null)p.Dispose();}
  }
 }
+// On .NET Framework GetHostAddressesAsync has no CancellationToken overload.
+// Bound the wait, including the initial lookup before a subscription download.
+internal static class Lookup {
+ internal static async Task<IPAddress[]> Wait(Task<IPAddress[]> query,CancellationToken token,int timeout){
+    using(var timer=CancellationTokenSource.CreateLinkedTokenSource(token)){
+        var deadline=Task.Delay(timeout,timer.Token);
+        if(await Task.WhenAny(query,deadline).ConfigureAwait(false)!=query){
+            Observe(query);
+            token.ThrowIfCancellationRequested();
+            throw new TimeoutException();
+        }
+        timer.Cancel();
+        var result=await query.ConfigureAwait(false);
+        token.ThrowIfCancellationRequested();
+        return result;
+    }
+ }
+ static void Observe(Task query){
+    query.ContinueWith(t=>{var ignored=t.Exception;},TaskContinuationOptions.OnlyOnFaulted|TaskContinuationOptions.ExecuteSynchronously);
+ }
+ internal static Task<IPAddress[]> Resolve(string host,CancellationToken token,int timeout=6000){
+    token.ThrowIfCancellationRequested();
+    return Wait(Dns.GetHostAddressesAsync(host),token,timeout);
+ }
+ internal static string PublicAddress(IEnumerable<IPAddress> addresses){
+    var ip=addresses.Where(a=>Node.ValidHost(a.ToString()))
+        .OrderBy(a=>a.AddressFamily==AddressFamily.InterNetwork?0:1).FirstOrDefault();
+    if(ip==null)throw new Problem("Не удалось определить внешний адрес сервера.");
+    return ip.ToString();
+ }
+ internal static async Task<string> Server(string host,CancellationToken token){
+    return PublicAddress(await Resolve(host,token).ConfigureAwait(false));
+ }
+ internal static async Task<bool> Site(string host,CancellationToken token){
+    try{await Server(host,token).ConfigureAwait(false);return true;}
+    catch(SocketException){return false;}
+    catch(TimeoutException){return false;}
+    catch(Problem){return false;}
+ }
+ internal static string Report(bool web,bool account,bool google){
+    if(web&&account&&google)return "DNS доступен для YouTube и входа Google.";
+    var missing=new List<string>();
+    if(!web)missing.Add("www.youtube.com");
+    if(!account)missing.Add("accounts.youtube.com");
+    if(!google)missing.Add("accounts.google.com");
+    return "DNS не вернул адрес для "+String.Join(", ",missing)+".";
+ }
+}
 public sealed class Probe {
  public int First=-1,Discord=-1;
  public bool Ok {get{return First>0||Discord>0;}}
@@ -143,7 +198,7 @@ public sealed class Probe {
     var watch=Stopwatch.StartNew();
     var prefix=label+" · "+target+" · ";
     try {
-       using(var resp=await c.GetAsync(addr,ct).ConfigureAwait(false)){
+       using(var resp=await c.GetAsync(addr,HttpCompletionOption.ResponseHeadersRead,ct).ConfigureAwait(false)){
         var status="HTTP "+(int)resp.StatusCode;
         Journal.Write(prefix+status+" · "+watch.ElapsedMilliseconds+" мс");
         if(addr.Contains("gstatic")?(int)resp.StatusCode!=204:!resp.IsSuccessStatusCode){reason(status);return -1;}
@@ -168,8 +223,10 @@ public sealed class Probe {
         string webError="",discordError="";
         string label=(number>0?"№"+number+" · ":"")+(port>0?"Прокси":"VPN");
         var discord=chat?Time(client,"https://discord.com/api/v10/gateway","Discord",label,x=>discordError=x,ct):Task.FromResult(0);
-        result.First=await Time(client,test,"Gstatic",label,x=>webError=x,ct).ConfigureAwait(false);
-        result.Discord=await discord.ConfigureAwait(false);
+        var web=Time(client,test,"Gstatic",label,x=>webError=x,ct);
+        await Task.WhenAll(web,discord).ConfigureAwait(false);
+        result.First=web.Result;
+        result.Discord=discord.Result;
         if(!chat){if(!result.Ok)result.Message="Проверка HTTPS — "+webError+".";return result;}
         if(!result.Ok)result.Message=webError==discordError?"Оба теста HTTPS — "+webError+".":"Gstatic — "+webError+". Discord — "+discordError+".";
         else if(result.Discord<1)result.Message="Тестовый сайт доступен. Discord — "+discordError+".";
@@ -180,9 +237,11 @@ public sealed class Probe {
  public static async Task<Probe> Single(Node n,CancellationToken token,int number,bool chat){
     try{
         token.ThrowIfCancellationRequested();
+        // Probe the same kind of resolved destination used by the TUN worker.
+        string ip=await Lookup.Server(n.Host,token).ConfigureAwait(false);
         var port=Core.FreePort();
         var password=Guid.NewGuid().ToString("N");
-        using(var child=new Core(Config.Make(n,port,false,1400,password:password),port,false))
+        using(var child=new Core(Config.Make(n.Copy(),port,false,1400,ip,password:password),port,false))
             return await Test(port,password,token,number,chat).ConfigureAwait(false);
     }catch(OperationCanceledException){throw;}catch(Problem e){return new Probe{Message=e.Message};}
     catch(Exception e){Journal.Write("№"+number+" · Сбой запуска проверки · "+Journal.Describe(Journal.Classify(e)));return new Probe{Message="Не удалось провести проверку."};}

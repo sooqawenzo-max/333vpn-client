@@ -72,6 +72,38 @@ partial class Tests {
     }finally{listener.Stop();}
  }
  static bool Listening(int port){return System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(a=>a.Port==port);}
+ static void CheckLimits(Node server){
+    var query=new TaskCompletionSource<IPAddress[]>();
+    var cancel=new CancellationTokenSource();
+    var pending=Lookup.Wait(query.Task,cancel.Token,10000);
+    cancel.Cancel();
+    bool stopped=false;
+    try{pending.GetAwaiter().GetResult();}catch(OperationCanceledException){stopped=true;}
+    Check(stopped&&!query.Task.IsCompleted,"cancel DNS wait without waiting for Windows to finish");
+    bool timedOut=false;
+    try{Lookup.Wait(query.Task,CancellationToken.None,15).GetAwaiter().GetResult();}catch(TimeoutException){timedOut=true;}
+    Check(timedOut,"DNS timeout enforced even when OS lookup never returns");
+    query.SetException(new SocketException());
+    bool refused=false;
+    try{Lookup.PublicAddress(new[]{IPAddress.Loopback,IPAddress.Parse("10.0.0.1")});}catch(Problem){refused=true;}
+    Check(refused&&Lookup.PublicAddress(new[]{IPAddress.IPv6Loopback,IPAddress.Parse("2606:4700:4700::1111"),
+        IPAddress.Parse("1.1.1.1")})=="1.1.1.1","node probes and VPN share public address selection");
+    bool aborted=false;
+    try{using(var unused=new Session(server,false,1400,null,cancel.Token)){}}
+    catch(OperationCanceledException){aborted=true;}
+    cancel.Dispose();
+    Check(aborted,"cancelled startup does not create a worker or listen on a port");
+    Check(Lookup.Report(true,false,true).Contains("accounts.youtube.com")&&!Lookup.Report(true,false,true).Contains("google.com")&&
+        Lookup.Report(true,true,true).Contains("доступен"),"distinguish login DNS from the main YouTube hostname");
+    bool limited=false;
+    try{Profile.Parse("proxies: "+new string('[',60)+"0"+new string(']',60));}
+    catch(Problem e){limited=e.Message.Contains("сложный");}
+    Check(limited,"deep YAML is bounded before loading nested objects");
+    bool oversized=false;
+    try{Profile.Parse(new String('Ж',Profile.Limit/2+1));}catch(Problem e){oversized=e.Message.Contains("2 МБ");}
+    Check(oversized,"clipboard import limits count UTF-8 bytes");
+    Check(!Node.ValidHost("localhost.")&&!Node.ValidHost("test.localhost")&&!Node.ValidHost("device.local."),"reject local pseudo-hosts including final dot");
+ }
  static void Check(bool test,string name){if(!test)throw new Exception("FAIL "+name);Console.WriteLine("OK "+name);}
  [STAThread]static int Main(string[] args){
     try{
@@ -105,6 +137,7 @@ partial class Tests {
     using(var f=new Core(conf,port,tun,true)){}
    }
    Check(true,"Xray validates eight test configs, including TUN (not activated)");
+   CheckLimits(b.Nodes[0]);
    CheckAddresses(b.Nodes[0]);
    CheckRoutes(b.Nodes[0]);
    using(var session=new Session(b.Nodes[0],false,1400)){

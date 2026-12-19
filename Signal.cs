@@ -10,6 +10,29 @@ internal sealed partial class Panel333 {
     double dialogStart=-1,graphStart=-1;
     int chartIndex=-1,chosenReading=-1;
     bool chartDiscord;
+    bool testingDns;
+    // Only run this user-requested check on the live tunnel. The HTTP probe can
+    // succeed even if the Windows resolver used by a browser returns NXDOMAIN.
+    async void CheckVideoDns(){
+        if(sample||closing||Busy||!Active||modal!=Dialog.Signal||checking!=null||testing!=null)return;
+        var current=session;
+        var cts=checking=new CancellationTokenSource();
+        testingDns=true;WakeAnimation();
+        try{
+            bool[] results=await Task.WhenAll(Lookup.Site("www.youtube.com",cts.Token),
+                Lookup.Site("accounts.youtube.com",cts.Token),Lookup.Site("accounts.google.com",cts.Token));
+            if(cts.IsCancellationRequested||current!=session||!current.Running||closing||Busy)return;
+            Journal.Write(results.All(x=>x)?"DNS · YouTube · OK":"DNS · YouTube · сбой");
+            if(modal==Dialog.Signal)Notify(Lookup.Report(results[0],results[1],results[2]));
+        }catch(OperationCanceledException){}
+         catch{if(!closing&&modal==Dialog.Signal)Notify("Не удалось проверить DNS.");}
+        finally{
+            testingDns=false;
+            if(checking==cts)checking=null;
+            cts.Dispose();
+            if(!IsDisposed){WakeAnimation();CheckClosing();}
+        }
+    }
     void OpenDialog(Dialog next){
         if(closing)return;
         if(compact)SetCompact(false);
@@ -115,10 +138,13 @@ internal sealed partial class Panel333 {
         string ok="Ответы  "+values.Count(n=>n>0)+" / "+values.Length;
         TextAt(ok,534-PixelFont.Width(ok,2),391,2,W);
         Mid(chartDiscord?"HTTPS к Discord  /  без голоса":"HTTPS к сайту Gstatic",280,430,2,W);
-        Btn("back","НАЗАД",26,476,165,58,Dismiss,false);
+        bool video=Active&&!Busy;
+        Btn("back","НАЗАД",26,476,video?117:165,58,Dismiss,false);
         bool pending=checking!=null||testing!=null;
+        if(video)Btn("videoDns",testingDns?"DNS…":"DNS YouTube",154,476,177,58,
+            pending?(Action)null:CheckVideoDns,false,"",2,testingDns);
         string text=checking!=null?"СТОП":testing!=null?(singleProbe?"СТОП":"СТОП  "+checkedCount+" / "+book.Nodes.Count):"ПРОВЕРИТЬ";
-        Btn("probe",text,203,476,331,58,CheckOne,!pending,"refresh",pending?2:3,pending);
+        Btn("probe",text,video?342:203,476,video?192:331,58,CheckOne,!pending,"refresh",pending||video?2:3,pending);
     }
     bool singleProbe;
 }

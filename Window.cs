@@ -64,7 +64,7 @@ internal sealed partial class Panel333 {
         if(firstUse&&next!=Page.Profile)return;
         filterOpen=false;
         if(next!=Page.Locations)pickWhenReady=false;
-        if(compact){SetCompact(false);page=next;slide=-1;query="";ResetScroll();if(page==Page.Apps)LoadApps();return;}
+        if(compact){SetCompact(false);page=next;slide=-1;query="";view=AppView.Network;ResetScroll();if(page==Page.Apps)LoadApps();return;}
         if(page==next){if(page==Page.Apps)LoadApps();return;}
         using(var c=Graphics.FromImage(oldFrame))c.DrawImageUnscaled(frame,0,0);
         direction=next>page?1:-1;fromX=indicatorX;fromW=indicatorW;slide=Now;
@@ -190,6 +190,10 @@ internal sealed partial class Panel333 {
     protected override void OnMouseLeave(EventArgs e){
         base.OnMouseLeave(e);hover="";pointer=new Point(-1,-1);Cursor=Cursors.Default;Invalidate();
     }
+    protected override void OnMouseCaptureChanged(EventArgs e){
+        base.OnMouseCaptureChanged(e);
+        if(!Capture&&MouseButtons==MouseButtons.None){pressed="";dragThumb=false;}
+    }
     void MoveThumb(int y){
         int h=Math.Max(26,ListHeight*ListHeight/Math.Max(ListHeight,ListCount*RowHeight));
         if(h>=ListHeight)return;
@@ -206,9 +210,10 @@ internal sealed partial class Panel333 {
         Invalidate();
     }
     protected override void OnMouseUp(MouseEventArgs e){
+        string key=pressed;
         base.OnMouseUp(e);dragThumb=false;Capture=false;
         if(e.Button!=MouseButtons.Left)return;
-        var item=At(Logical(e.Location));string key=pressed;pressed="";
+        var item=At(Logical(e.Location));pressed="";
         if(item!=null&&item.Key==key){Pulse(key);item.Run();}
         Invalidate();
     }
@@ -280,7 +285,7 @@ internal sealed partial class Panel333 {
             else return;
             e.SuppressKeyPress=true;return;
         }
-        if(e.KeyCode==Keys.F1&&(modal==Dialog.None||modal==Dialog.Settings))Guide();
+        if(e.KeyCode==Keys.F1&&!Busy&&(modal==Dialog.None||modal==Dialog.Settings))Guide();
         else if(e.KeyCode==Keys.Escape){
             if(modal!=Dialog.None)ReturnFromDialog();
             else if(editing||query!="")SearchDone();

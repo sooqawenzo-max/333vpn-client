@@ -13,6 +13,7 @@ internal sealed partial class Panel333 {
         OpenDialog(Dialog.Settings);
     }
     void Guide(){
+        if(Busy||closing)return;
         previousPage=modal==Dialog.Settings?Dialog.Settings:Dialog.None;
         OpenDialog(Dialog.Help);
     }
@@ -58,7 +59,8 @@ internal sealed partial class Panel333 {
     }
     void DrawSettings(){
         TextAt("НАСТРОЙКИ",26,120,3,W,1);
-        TextAt("333  /  2.3",534-PixelFont.Width("333  /  2.3",2),126,2,W);
+        const string version="333  /  2.3.1";
+        TextAt(version,534-PixelFont.Width(version,2),126,2,W);
         string value=book.Prefs.Scale==0?"Авто":book.Prefs.Scale+"%";
         TextAt("Масштаб окна",38,181,2,W);
         Btn("smaller","",342,169,44,39,()=>Zoom(-1),false,"min");

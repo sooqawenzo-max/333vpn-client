@@ -95,7 +95,7 @@ internal sealed partial class Panel333 {
         if(firstUse){
             TextAt("НАЧАЛО",26,74,2,W,1);
             Art.Dots(g,127,81,345);
-            TextAt("2.3",498,74,2,W);return;
+            TextAt("2.3.1",484,74,2,W);return;
         }
         string[] icons={"power","pin","apps","profile"};
         indicatorX=fromX+(TabX[drawingPage]-fromX)*SlideTime;

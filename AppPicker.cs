@@ -49,7 +49,11 @@ internal sealed partial class Panel333 {
         ClampScroll();
     }
     void Expire(double now){
+        int before=lastSeen.Count;
         foreach(string key in lastSeen.Where(p=>now-p.Value>=RecentSeconds).Select(p=>p.Key).ToList())lastSeen.Remove(key);
+        if(before!=lastSeen.Count&&view==AppView.Recent&&!filterOpen&&!dragThumb&&pressed==""){
+            OrderApps();Invalidate();
+        }
         nextExpiry=now+1;
     }
     void ApplySnapshot(Catalog next,bool reset){
@@ -84,7 +88,7 @@ internal sealed partial class Panel333 {
         return "—";
     }
     void RefreshApps(){
-        if(lastSeen.Count>0&&Now>=nextExpiry)Expire(Now);
+        if(lastSeen.Count>0&&Now>=nextExpiry&&!filterOpen&&!dragThumb&&pressed=="")Expire(Now);
         if(!WatchApps){
             var live=session as Session;
             if(live!=null)live.EndWatch();

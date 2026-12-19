@@ -38,6 +38,7 @@ internal sealed partial class Panel333 {
             case "undo":return "Отменить изменения  ·  Ctrl+Z";
             case "forget":return "Удалить подписку из 333";
             case "signal":case "measure":return "Проверки HTTPS и история";
+            case "videoDns":return "Проверить DNS YouTube и входа Google";
             case "groups":return "Наборы программ  ·  Ctrl+G";
             case "target":return book.Prefs.Discord?"Сравнить ответы сайта":"Сравнить ответы Discord";
             case "fast":return pickWhenReady?"Отменить подбор":"Подобрать по ответам "+(book.Prefs.Discord?"Discord":"сайта");

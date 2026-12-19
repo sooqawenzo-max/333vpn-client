@@ -43,7 +43,8 @@ internal sealed class Session:IConnection {
  Process worker;
  NamedPipeServerStream pipe;
  public bool Running {get{try{return worker!=null&&!worker.HasExited&&pipe!=null&&pipe.IsConnected;}catch{return false;}}}
- public Session(Node node,bool tun,int mtu,Policy policy=null){
+ public Session(Node node,bool tun,int mtu,Policy policy=null,CancellationToken cancel=default(CancellationToken)){
+    cancel.ThrowIfCancellationRequested();
     Password=Guid.NewGuid().ToString("N");
     var mode=(policy??new Policy{All=true}).Copy();
     mode.Validate(true);
@@ -59,9 +60,10 @@ internal sealed class Session:IConnection {
             UseShellExecute=true,WorkingDirectory=Core.Base,WindowStyle=ProcessWindowStyle.Hidden};
         if(tun)info.Verb="runas";
         worker=Process.Start(info);
+        cancel.ThrowIfCancellationRequested();
         var connected=pipe.WaitForConnectionAsync();
         var timer=Stopwatch.StartNew();
-        while(!connected.Wait(150)){
+        while(!connected.Wait(150,cancel)){
             if(worker==null||worker.HasExited){
                 if(tun&&worker!=null&&worker.ExitCode==5)throw new Problem("Подтверди запуск VPN в той же учётной записи Windows.");
                 throw new Problem("Модуль завершился до запуска. Проверь доступ к 333.exe.");
@@ -74,7 +76,7 @@ internal sealed class Session:IConnection {
             w.Write(protectedNode.Length);w.Write(protectedNode);w.Flush();
         }
         var buf=new byte[1];var ready=pipe.ReadAsync(buf,0,1);
-        if(!ready.Wait(25000)||ready.Result!=1)throw new Problem("Модуль подключения не ответил.");
+        if(!ready.Wait(25000,cancel)||ready.Result!=1)throw new Problem("Модуль подключения не ответил.");
         if(buf[0]!=1)Journal.Write("Модуль подключения · код "+buf[0]);
         if(buf[0]==2)throw new Problem("Отключи другой VPN перед запуском TUN.");
         if(buf[0]==3)throw new Problem("Не удалось определить адрес сервера.");
@@ -196,10 +198,7 @@ internal sealed class Session:IConnection {
                 catch(Problem){pipe.WriteByte(4);return 1;}
                 catch(SystemException){pipe.WriteByte(5);return 1;}
                 try{
-                    var lookup=Dns.GetHostAddressesAsync(n.Host);
-                    if(!lookup.Wait(6000))throw new Exception();
-                    var ip=lookup.Result.Where(a=>Node.ValidHost(a.ToString())).OrderBy(a=>a.AddressFamily==AddressFamily.InterNetwork?0:1).First();
-                    resolved=ip.ToString();
+                    resolved=Lookup.Server(n.Host,CancellationToken.None).GetAwaiter().GetResult();
                 }catch{pipe.WriteByte(3);return 1;}
             }
             using(var child=new Core(Config.Make(n,port,tun,mtu,resolved,req.Mode,req.Password,gateway),port,tun)){

@@ -39,11 +39,18 @@ public sealed class Policy {
         // Process matching in the bundled core is case-sensitive. Preserve the EXE's actual case.
         return Apps.SelectMany(s=>new[]{s,s.ToLowerInvariant(),s.ToUpperInvariant(),s+".EXE"}).Distinct(StringComparer.Ordinal).ToArray();
     }
-    internal D Routes(){
+    internal D Routes(bool tunnelDns=false){
         Validate(true);
         var rules=new List<D>{
             Config.Obj("inboundTag",new[]{"local"},"outboundTag","vless")
         };
+        // Windows resolves names for many different apps in the DNS Client service.
+        // Match only the resolvers assigned to 333, before testing the owning EXE.
+        if(tunnelDns){
+            rules.Add(Config.Obj("inboundTag",new[]{"resolver"},"outboundTag","vless"));
+            rules.Add(Config.Obj("inboundTag",new[]{"vpn"},"network","tcp,udp","ip",Config.Resolvers,
+                "port","53","outboundTag","dns"));
+        }
         if(!All)rules.Add(Config.Obj("inboundTag",new[]{"vpn"},"network","tcp,udp","process",Matches(),"outboundTag","vless"));
         rules.Add(Config.Obj("inboundTag",new[]{"vpn"},"outboundTag",All?"vless":"direct"));
         return Config.Obj("domainStrategy","AsIs","rules",rules);
