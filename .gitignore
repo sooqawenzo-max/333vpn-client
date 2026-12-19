@@ -1,0 +1,14 @@
+/app/
+/demo/
+/*.png
+*.log
+*.tmp
+*.bin
+*.bak
+.vs/
+.vscode/
+*.user
+.env
+*.conf
+*.yaml
+*.yml
